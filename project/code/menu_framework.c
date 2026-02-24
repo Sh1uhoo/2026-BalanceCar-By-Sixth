@@ -1,4 +1,5 @@
 #include "menu_framework.h"
+#include "display/oled_text_ui.h"
 #include <stdint.h>
 #include <string.h>
 
@@ -105,22 +106,24 @@ void MChange_Next(Menu_States *self, int input) {
     cursel->fn_proc_input(input, cursel->userp);
 }
 
-void Menu_OLED_WriteText(Menu_States *this) {
-  OLED_Text_Handle *hnd = this->handle;
-  Menu_Item *current = this->current;
-  OLED_Text_Fill(hnd, ' ', STY_NONE);
+void Menu_OLED_WriteText(Menu_States *self) {
+  OLED_Text_Handle *hnd = self->handle;
+  Menu_Item *current = self->current;
   if (current->attributes & MENU_Item_NoRender) {
-    this->render_mode = MENU_Render_Otherwise;
-    current->fn_render(0, this, current->userp);
+    current->fn_render(0, self, current->userp);
   } else {
-    this->render_mode = MENU_Render_TextMode;
+    if (self->render_mode != MENU_Render_TextMode)
+      OLED_Text_ClearOldBuffer(self->handle);
+    self->render_mode = MENU_Render_TextMode;
+
     uint8_t line = 0;
+    OLED_Text_Fill(hnd, ' ', STY_NONE);
     if (!(current->attributes & MENU_Item_NoTitle) && hnd->height > 1) {
       OLED_Text_Write2(hnd, line, 0, current->name,
                        hnd->width - (hnd->width > 8 ? 3 : 0), STY_NONE);
       if (hnd->width > 8) {
         const char *mode_str = "[N]";
-        if (this->cur_mode == MENU_Mode_Change)
+        if (self->cur_mode == MENU_Mode_Change)
           mode_str = "[C]";
         OLED_Text_Write(hnd, line, hnd->width - 3, mode_str, STY_NONE);
       }
@@ -128,7 +131,7 @@ void Menu_OLED_WriteText(Menu_States *this) {
     }
     int i, endi;
     if (current->entry_count > (hnd->height - line)) {
-      i = this->select_index > 1 ? this->select_index : 0;
+      i = self->select_index > 1 ? self->select_index : 0;
       endi = i + (hnd->height - line);
       if (endi > current->entry_count)
         endi = current->entry_count;
@@ -140,7 +143,7 @@ void Menu_OLED_WriteText(Menu_States *this) {
     for (Menu_Item *cur; i < endi; ++i) {
       cur = &current->entries[i];
       int end = OLED_Text_WriteText(hnd, line, 1, cur->name);
-      if (i == this->select_index) {
+      if (i == self->select_index) {
         OLED_Text_WriteText(hnd, line, 0, ">");
         OLED_Text_WriteStyle(hnd, line, 0, STY_InverseColor);
       }

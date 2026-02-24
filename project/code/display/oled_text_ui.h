@@ -33,29 +33,30 @@ typedef struct {
                             .curr_buffer = &(name##_buffers)[0][0][0],         \
                             .last_buffer = &(name##_buffers)[1][0][0]}
 
-void OLED_Text_Fill(OLED_Text_Handle *this, int ch, uint32_t style);
-void OLED_Text_Put(OLED_Text_Handle *this);
-void OLED_Text_SwapBuffer(OLED_Text_Handle *this);
-uint8_t OLED_Text_Write(OLED_Text_Handle *this, uint8_t line, uint8_t offset,
+void OLED_Text_Fill(OLED_Text_Handle *self, int ch, uint32_t style);
+void OLED_Text_Put(OLED_Text_Handle *self);
+void OLED_Text_ClearOldBuffer(OLED_Text_Handle* self);
+void OLED_Text_SwapBuffer(OLED_Text_Handle *self);
+uint8_t OLED_Text_Write(OLED_Text_Handle *self, uint8_t line, uint8_t offset,
                         const char *str, OLED_Text_Style style);
-uint8_t OLED_Text_Write2(OLED_Text_Handle *this, uint8_t line, uint8_t offset,
+uint8_t OLED_Text_Write2(OLED_Text_Handle *self, uint8_t line, uint8_t offset,
                          const char *str, uint8_t max_length,
                          OLED_Text_Style style);
-uint8_t OLED_Text_WriteText(OLED_Text_Handle *this, uint8_t line,
+uint8_t OLED_Text_WriteText(OLED_Text_Handle *self, uint8_t line,
                             uint8_t offset, const char *str);
-uint8_t OLED_Text_WriteText2(OLED_Text_Handle *this, uint8_t line,
+uint8_t OLED_Text_WriteText2(OLED_Text_Handle *self, uint8_t line,
                              uint8_t offset, const char *str,
                              uint8_t max_length);
-void OLED_Text_WriteChar(OLED_Text_Handle *this, uint8_t line, uint8_t offset,
+void OLED_Text_WriteChar(OLED_Text_Handle *self, uint8_t line, uint8_t offset,
                          int ch);
-uint8_t OLED_Text_WriteDigit_R(OLED_Text_Handle *this, uint8_t line,
+uint8_t OLED_Text_WriteDigit_R(OLED_Text_Handle *self, uint8_t line,
                                uint8_t offset, uint8_t length, int x,
                                int fill_char);
-uint8_t OLED_Text_WriteDigit_L(OLED_Text_Handle *this, uint8_t line,
+uint8_t OLED_Text_WriteDigit_L(OLED_Text_Handle *self, uint8_t line,
                                uint8_t offset, uint8_t length, int x);
-void OLED_Text_WriteStyle(OLED_Text_Handle *this, uint8_t line, uint8_t offset,
+void OLED_Text_WriteStyle(OLED_Text_Handle *self, uint8_t line, uint8_t offset,
                           OLED_Text_Style style);
-void OLED_Text_WriteStyle2(OLED_Text_Handle *this, uint8_t line, uint8_t offset,
+void OLED_Text_WriteStyle2(OLED_Text_Handle *self, uint8_t line, uint8_t offset,
                            uint8_t length, OLED_Text_Style style);
 
 #endif // !__BLE_OLED_TEXT_UI_H

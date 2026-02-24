@@ -4,6 +4,8 @@
 #include "display/oled_text_ui.h"
 #include "menu_framework.h"
 #include "menu_rot_sensor.h"
+#include "navigation.h"
+#include "display/oled_graphics.h"
 #include "zf_common_typedef.h"
 #include "zf_driver_flash.h"
 #include <stdio.h>
@@ -111,7 +113,7 @@ static int TransferToChangeWithRotReset() {
   return MENU_Mode_Change;
 }
 
-extern Menu_Item main_page_entries[2];
+extern Menu_Item main_page_entries[3];
 Menu_Item main_page = {
     .name = "Main Menu",
     .attributes = MENU_Item_IsTop,
@@ -123,7 +125,7 @@ Menu_Item main_page = {
 extern Menu_Item pid_page_entries[4];
 int process_mode = 0;
 
-static void DisplayMode(uint8 line, uint8 begin, void *userp) {
+static void DisplayUserpInt(uint8 line, uint8 begin, void *userp) {
   int *p = (int *)userp;
   OLED_Text_WriteDigit_R(&oled_handle, line, begin + 2, H_CountDigits(*p), *p,
                          ' ');
@@ -139,7 +141,93 @@ static void ProcessModeInput(int input, void *userp) {
   }
 }
 
-Menu_Item main_page_entries[2] = {
+struct {
+  NAV_PoseInfo pose;
+  NAV_PathRecord path;
+  // 赋值为任意正数表示path发生改变，需要重绘，重新绘制后自动置零
+  int path_changed;
+  // 录制状态，1表示正在录制
+  int record_status;
+} path_item_data = {};
+static int StartPathRecord();
+static int StorePathInfo();
+static int LoadPathInfo();
+static void PathRenderFunction(int mode, Menu_States *self, void *userp);
+
+Menu_Item path_page_entries[5] = {(Menu_Item){
+                                      .name = "Start",
+                                      .attributes = MENU_Item_NoEnter,
+                                      .fn_acq_input = ProcessInputNormal,
+                                  },
+                                  (Menu_Item){
+                                      .name = "Load Path",
+                                      .attributes = MENU_Item_NoEnter,
+                                      .fn_acq_input = ProcessInputNormal,
+                                      .fn_on_entry = LoadPathInfo,
+                                  },
+                                  (Menu_Item){
+                                      .name = "Save Path",
+                                      .attributes = MENU_Item_NoEnter,
+                                      .fn_acq_input = ProcessInputNormal,
+                                      .fn_on_entry = StorePathInfo,
+                                  },
+                                  (Menu_Item){
+                                      .name = "PN =",
+                                      .attributes = MENU_Item_NoEnter,
+                                      .userp = &path_item_data.path.current_num,
+                                      .fn_acq_input = ProcessInputNormal,
+                                      .fn_on_put = DisplayUserpInt,
+                                  },
+                                  (Menu_Item){
+                                      .name = "Path",
+                                      .attributes = MENU_Item_NoRender,
+                                      .fn_acq_input = ProcessInputNormal,
+                                      .fn_render = PathRenderFunction,
+                                  }};
+
+static int StartPathRecord() {
+  if (path_item_data.record_status == 0) {
+    NAV_PathInit(&path_item_data.path);
+    path_page_entries[0].name = "Stop Record";
+    path_page_entries[0].attributes |= MENU_Item_ChangedFlag;
+    path_item_data.record_status = 1;
+  } else {
+    path_page_entries[0].name = "Start";
+  }
+  return MENU_Mode_Normal;
+}
+static int StorePathInfo() {
+  if (path_item_data.record_status == 0) {
+    NAV_SavePath(&path_item_data.path);
+  }
+  return MENU_Mode_Normal;
+}
+static int LoadPathInfo() {
+  if (path_item_data.record_status == 0) {
+    NAV_LoadPath(&path_item_data.path);
+  }
+  return MENU_Mode_Normal;
+}
+static void PathRenderFunction(int mode, Menu_States *self, void *userp) {
+  UNUSED(userp);
+  if (self->render_mode == MENU_Render_Otherwise &&
+      !path_item_data.path_changed)
+    return;
+  if (mode == 0 /* 渲染 */) {
+    self->render_mode = MENU_Render_Otherwise;
+    OLED_GRAP_ClearScreen();
+    static vec2i box[2] = {{0, 0}, {127, 63}};
+    OLED_GRAP_DrawLineGroup2(box, 0.5, path_item_data.path.points,
+                             path_item_data.path.current_num);
+    path_item_data.path_changed = -1;
+  } else /* 发送 */ {
+    OLED_GRAP_Put();
+    if (path_item_data.path_changed == -1)
+      path_item_data.path_changed = 0;
+  }
+}
+
+Menu_Item main_page_entries[3] = {
     (Menu_Item){
         .name = "Mode",
         .attributes = MENU_Item_NoEnter | MENU_Item_NoTitle,
@@ -148,7 +236,7 @@ Menu_Item main_page_entries[2] = {
         .userp = &process_mode,
         .fn_acq_input = ProcessInputNormal,
         .fn_on_entry = TransferToChange,
-        .fn_on_put = DisplayMode,
+        .fn_on_put = DisplayUserpInt,
         .fn_proc_input = ProcessModeInput,
     },
     (Menu_Item){
@@ -159,7 +247,14 @@ Menu_Item main_page_entries[2] = {
         .userp = NULL,
         .fn_acq_input = ProcessInputNormal,
     },
-};
+    (Menu_Item){
+        .name = "Path",
+        .attributes = 0,
+        .entries = path_page_entries,
+        .entry_count = sizeof(path_page_entries) / sizeof(Menu_Item),
+        .userp = NULL,
+        .fn_acq_input = ProcessInputNormal,
+    }};
 
 enum {
   PIDDATA_INDEX_BAL = 0,
@@ -195,7 +290,8 @@ static void PidReadFromFlash() {
       flash_buffer_clear();
       flash_read_page_to_buffer(sector, page);
       headval = flash_union_buffer[0].uint32_type;
-      if (headval == 0xffffffff) continue;
+      if (headval == 0xffffffff)
+        continue;
       // 实际的headval不可能达到42亿，因为按照10000次擦写寿命计算，这个值在寿命
       // 内最大达到80000 < 4294967296
       if (headval > max) {

@@ -11,16 +11,17 @@ typedef enum {
 
 void Bluetooth_Command()
 {
-    uint32 command = 0;
-    uint32 data[10] = {0};
+    uint8 command = 0;
+    uint8 data[40] = {0};
     // 把debug uart当作bluetooth使用，简化重定义
 
     uint32 len = debug_read_ring_buffer(data, sizeof(data));
     if (len == 0) return;
+    if (len > sizeof(data)) len = sizeof(data); // 防止越界
     for(uint32 i = 0; i < len; i++)
     {
         command = data[i];
-        if (command > CMD_RIGHT) {
+        if (command < CMD_STOP || command > CMD_RIGHT) {
             // printf("Invalid command: %d\r\n", command); // 无效命令
             continue;
         }

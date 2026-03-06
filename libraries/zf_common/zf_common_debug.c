@@ -267,13 +267,14 @@ static void debug_output (char *type, char *file, int line, char *str)
 //-------------------------------------------------------------------------------------------------------------------
 // 函数简介     读取 debug 环形缓冲区数据
 // 参数说明     *data       读出数据存放的数组指针
-// 返回参数     uint32      读出数据的实际长度
-// 使用示例     uint8 data[64]; uint32 len = debug_read_ring_buffer(data);
+// 参数说明     uint32 max_len           缓冲区最大长度
+// 返回参数     uint32                   读出数据的实际长度
+// 使用示例     uint8 data[64]; uint32 len = debug_read_ring_buffer(data, sizeof(data));
 // 备注信息     本函数需要开启 DEBUG_UART_USE_INTERRUPT 宏定义才可使用
 //-------------------------------------------------------------------------------------------------------------------
-uint32 debug_read_ring_buffer (uint8 *data)
+uint32 debug_read_ring_buffer (uint8 *data, uint32 max_len)
 {
-    uint32 data_len = sizeof(data);
+    uint32 data_len = max_len;
     fifo_read_buffer(&debug_uart_fifo, data, &data_len, FIFO_READ_AND_CLEAN);
     return data_len;
 }

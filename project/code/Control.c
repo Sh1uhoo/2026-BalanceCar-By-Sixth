@@ -5,122 +5,118 @@
 #include "Motor.h"
 #include "complementary_filter.h"
 
-ComplementaryFilter_t IMU;
+float s1, s2, ave_spd, dif_spd; // 平衡环的电机数据
+float ave_spd2;
+float angle_target = 0.0f; // 平衡环的角度目标
+float ave_out = 0.0f; // 平衡环中间速度输出
+float dif_out = 0.0f; // 平衡环差速设定
 
-int S1,S2,AveOut,DifOut,AngleOut,AveSpd,DifSpd,VelTarget,DirTarget;
-int fall=0;
+float vel_target = 0.0f; // 速度环的速度目标
+float dir_target; // 方向环的方向目标
+int fall = 0;
+ComplementaryFilter_t imu;
 
-void Control_Bal(void)
-{
-	
+void Control_Bal(void) {
     MPU6050_GetData();
-    IMU = CF_Update();
-    static int ErrInt,Err0,Err1,Actual,Target=0;
+    imu = CF_Update();          // 获取融合后的姿态
+    static float err_int = 0.0f, err0 = 0.0f, err1 = 0.0f;
+    float target, actual, derr;
+    float pa, pb;
 
-	
-	S1 = Motor_Get(0);
-	S2 = Motor_Get(1);
-    AveSpd = (S1 + S2) / 2;
-    DifSpd = S1 - S2;
+    // 读取编码器数据
+    s1 = Motor_Get(0);
+    s2 = Motor_Get(1);
+    ave_spd = (s1 + s2) / 2;
+		ave_spd2 = ave_spd2 * 0.85f + ave_spd * 0.15f;
+    dif_spd = s1 - s2;
 
-	Target = VelTarget - AngleOut; 
-    Actual = IMU.roll * 100;
-    Err1 = Err0;
-    Err0 = Target - Actual;
-    ErrInt += Err0;
+    err1 = err0;
+    err0 = angle_target - imu.roll;
+    err_int += err0;
 
-    if (ErrInt > 100000) ErrInt = 100000;
-    if (ErrInt < -100000) ErrInt = -100000;
+    // 积分限幅
+    if (err_int > 1000.0f) err_int = 1000.0f;
+    if (err_int < -1000.0f) err_int = -1000.0f;
 
-    AveOut = ((bal_pid_data.kp * 2) * Err0 + bal_pid_data.ki * ErrInt / 30 + bal_pid_data.kd * 2 * (Err0 - Err1) + 5)/10;
+    derr = err0 - err1;
 
-	int pa=AveOut + DifOut,pb=AveOut - DifOut;
-	
-	if (pa<0) 
-		pa-=400;
-	else if (pa>0)
-		pa+=400;
-	
-	if (pb<0)
-		pb-=400;
-	else if (pb>0)
-		pb+=400;
+    float kp = (float)bal_pid_data.kp / 10.0f;
+    float ki = (float)bal_pid_data.ki / 10.0f;
+    float kd = (float)bal_pid_data.kd / 10.0f;
 
-//	if (Actual > 1500 || Actual < - 1500) 
-//	{
-//		pa *= 1.2;
-//		pb *= 1.2;
-//	}
-	
-	if (pa>10000) pa=10000;
-	if (pb>10000) pb=10000;
-	if (pa<-10000) pa=-10000;
-	if (pb<-10000) pb=-10000;
+    float ave_out = kp * err0 + ki * err_int + kd * derr;
 
-
-    /*
-	if (pa<1200 && pa>300) pa = 1200;
-	if (pb<1200 && pb>300) pb = 1200;
-	if (pa>-1200 && pa<-300) pa = -1200;
-	if (pb>-1200 && pb<-300) pb = -1200;
-    */
-	
-	
-	if (IMU.roll <50 && IMU.roll >-50 && !fall)
-	{
-		Motor_Setspeed(pa, 0);
-		Motor_Setspeed(pb, 1);
-	}
-	else 
-	{
-		gpio_set_level(A0,GPIO_HIGH);
-		gpio_set_level(B12,GPIO_HIGH);
-		gpio_set_level(A2,GPIO_HIGH);
-		gpio_set_level(B14,GPIO_HIGH);
+    pa = ave_out + dif_out;
+    pb = ave_out - dif_out;
 		
-		system_delay_ms(20);
+		// 死区补偿
+		if (pa >= 0.0f) pa = 400.0f + pa * (10000.0f / 400.0f - 1);
+		else pa = -400.0f + pa *(10000.0f / 400.0f - 1);
+		if (pb >= 0.0f) pb = 400.0f + pb * (10000.0f / 400.0f - 1);
+		else pb = -400.0f + pb *(10000.0f / 400.0f - 1);
 		
-		Motor_Setspeed(0,0);
-		Motor_Setspeed(0,1);
-		
-		fall = 1;
-	}
-	
-	printf("%f,%d,%d,%d,%d\n",IMU.roll,AngleOut,S2,pa);
+    // 输出限幅
+    if (pa > 10000.0f) pa = 10000.0f;
+    if (pb > 10000.0f) pb = 10000.0f;
+    if (pa < -10000.0f) pa = -10000.0f;
+    if (pb < -10000.0f) pb = -10000.0f;
+
+    // 倾角保护
+    if (imu.roll > -50.0f && imu.roll < 50.0f && !fall) {
+        Motor_Setspeed(pa, 0);
+        Motor_Setspeed(pb, 1);
+    } else {
+        system_delay_ms(20);
+        Motor_Setspeed(0, 0);
+        Motor_Setspeed(0, 1);
+        fall = 1;
+    }
 }
 
 void Control_Vel(void)
 {
-    static int ErrInt,Err0,Err1,Out,Actual;
-
-    Actual = AveSpd;
-    Err1 = Err0;
-    Err0 = VelTarget - Actual;
-    ErrInt += Err0;
-
-	if (ErrInt > 10000) {ErrInt = 10000;}
-	if (ErrInt < -10000) {ErrInt = -10000;}
+    static float err_int = 0.0f, err0 = 0.0f, err1 = 0.0f;
+    float actual, derr;
 	
-    AngleOut = (vel_pid_data.kp * Err0 * 2
-            + (vel_pid_data.ki * 2 * ErrInt) / 200.0f 
-            + vel_pid_data.kd * (Err0 - Err1) 
-            + 5) / 10;
+    err1 = err0;
+    err0 = vel_target - ave_spd2;
+    err_int += err0;
+
+    // 积分限幅
+    if (err_int > 1000.0f) err_int = 1000.0f;
+    if (err_int < -1000.0f) err_int = -1000.0f;
+
+    derr = err0 - err1;
+
+    float kp = (float)vel_pid_data.kp;
+    float ki = (float)vel_pid_data.ki / 10.0f;
+    float kd = (float)vel_pid_data.kd / 10.0f;
+
+    angle_target = (kp * err0 + ki * err_int + kd * derr) * -0.0003f;
+		
+		printf("%f,%f,%f,%f\n", angle_target, imu.roll, vel_target, ave_spd2);
 }
 
 void Control_Dir(void)
 {
-    static int ErrInt,Err0,Err1,Out,Actual;
+    static float err_int = 0.0f, err0 = 0.0f, err1 = 0.0f;
+    float actual, derr;
 
-    Actual = DifSpd;
-    Err1 = Err0;
-    Err0 = DirTarget - Actual;
-    ErrInt += Err0;
+    err1 = err0;
+    err0 = dir_target - dif_spd;
+    err_int += err0;
 
-    DifOut = dir_pid_data.kp * Err0 + dir_pid_data.ki * ErrInt + dir_pid_data.kd * (Err0 - Err1);
+    derr = err0 - err1;
+
+    float kp = (float)dir_pid_data.kp / 10.0f;
+    float ki = (float)dir_pid_data.ki / 10.0f;
+    float kd = (float)dir_pid_data.kd / 10.0f;
+
+    dif_out = kp * err0 + ki * err_int + kd * derr;
 }
 
 void Control_Target(int x, int y)
 {
-    VelTarget = x;
-    DirTarget = y;
+    vel_target = x;
+    dir_target = y;
 }

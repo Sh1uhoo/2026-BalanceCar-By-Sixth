@@ -17,9 +17,9 @@ uint8_t MPU6050_Init(void)
 void MPU6050_GetData_Acc()
 {
 	mpu6050_get_acc();
-	Acc_value.AX = mpu6050_acc_transition(mpu6050_acc_x)-check_0.AX_0;
-	Acc_value.AY = mpu6050_acc_transition(mpu6050_acc_y)-check_0.AY_0;
-	Acc_value.AZ = mpu6050_acc_transition(mpu6050_acc_z)-(check_0.AZ_0-1);
+	Acc_value.AX = mpu6050_acc_transition(mpu6050_acc_x)/*-check_0.AX_0*/;
+	Acc_value.AY = mpu6050_acc_transition(mpu6050_acc_y)/*-check_0.AY_0*/;
+	Acc_value.AZ = mpu6050_acc_transition(mpu6050_acc_z)/*-check_0.AZ_0*/;
 }
 
 void MPU6050_GetData_Gyro()
@@ -36,34 +36,28 @@ void MPU6050_GetData()
 	MPU6050_GetData_Gyro();
 }
 
-void Check_Init()
-{
-    check_0.AX_0 = 0.0f;
-    check_0.AY_0 = 0.0f;
-    check_0.AZ_0 = 0.0f;
-    check_0.GX_0 = 0.0f;
-	check_0.GY_0 = 0.0f;
-	check_0.GZ_0 = 0.0f;
-}
-
-void MPU6050_Check()
-{
-	Check_Init();
-	for(int i=0;i<100;i++)
-	{
-	mpu6050_get_acc();
-	mpu6050_get_gyro();
-	check_0.AX_0 += mpu6050_acc_transition(mpu6050_acc_x);
-	check_0.AY_0 += mpu6050_acc_transition(mpu6050_acc_y);
-	check_0.AZ_0 += mpu6050_acc_transition(mpu6050_acc_z);
-	check_0.GX_0 += mpu6050_gyro_transition(mpu6050_gyro_x); 
-	check_0.GY_0 += mpu6050_gyro_transition(mpu6050_gyro_y);
-	check_0.GZ_0 += mpu6050_gyro_transition(mpu6050_gyro_z);
+void MPU6050_Check() {
+	check_0.AX_0 = 0;
+	check_0.AY_0 = 0;
+	check_0.AZ_0 = 0;
+	check_0.GX_0 = 0;
+	check_0.GY_0 = 0;
+	check_0.GZ_0 = 0;
+	for(int i=0;i<200;i++){
+		mpu6050_get_acc();
+		mpu6050_get_gyro();
+		check_0.AX_0 += mpu6050_acc_transition(mpu6050_acc_x);
+		check_0.AY_0 += mpu6050_acc_transition(mpu6050_acc_y);
+		check_0.AZ_0 += mpu6050_acc_transition(mpu6050_acc_z);
+		check_0.GX_0 += mpu6050_gyro_transition(mpu6050_gyro_x); 
+		check_0.GY_0 += mpu6050_gyro_transition(mpu6050_gyro_y);
+		check_0.GZ_0 += mpu6050_gyro_transition(mpu6050_gyro_z);
+		system_delay_ms(1);
 	}
-	check_0.AX_0 /=100;
-	check_0.AY_0 /=100;
-	check_0.AZ_0 /=100;
-	check_0.GX_0 /=100;
-	check_0.GY_0 /=100;
-	check_0.GZ_0 /=100;
+	check_0.AX_0 /= 200;
+	check_0.AY_0 /= 200;
+	check_0.AZ_0 /= 200;
+	check_0.GX_0 /= 200;
+	check_0.GY_0 /= 200;
+	check_0.GZ_0 /= 200;
 }

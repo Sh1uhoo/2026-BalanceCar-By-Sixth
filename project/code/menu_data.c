@@ -16,15 +16,13 @@ OLED_Text_Handle *oled_text_hnd = &oled_handle;
 static int H_CountDigits(int num) {
   int count = 0;
   if (num == 0)
-    return 2;
+    return 1;
   if (num < 0)
-    num = -num;
+    num = -num, count += 1;
   while (num > 0) {
     count++;
     num /= 10;
   }
-  if (count == 1)
-    count++;
   return count;
 }
 
@@ -61,21 +59,18 @@ static int GetInputAdjust() {
   if (Key_Check(KEY_DOUBLE, 2)) {
     return MENU_Input_ResetToZero;
   }
-  // TODO: FIX THIS
-  if (!Key_Check(KEY_DOWN, 2)) {
-    if (Key_Check(KEY_SINGLE, 0)) {
-      return MENU_Input_Increase;
-    } else if (Key_Check(KEY_SINGLE, 1)) {
-      return MENU_Input_Decrease;
-    }
-  } else {
-    if (Key_Check(KEY_SINGLE, 0)) {
-      return 0;
-      return MENU_Input_FastIncrease;
-    } else if (Key_Check(KEY_SINGLE, 1)) {
-      return 0;
-      return MENU_Input_FastDecrease;
-    }
+	if (Key_Check(KEY_SINGLE, 0)) {
+		return MENU_Input_Increase;
+	}
+	if (Key_Check(KEY_SINGLE, 1)) {
+		return MENU_Input_Decrease;
+	}
+	if (Key_Check(KEY_DOUBLE, 0)) {
+		return MENU_Input_FastIncrease;
+	}
+	if (Key_Check(KEY_DOUBLE, 1)) {
+		return MENU_Input_FastDecrease;
+	}
     /*
     Menu_RotGet();
     int delta = (Menu_RotGetDelta(0) / 3) + MENU_Input_ScrollZeroPoint;
@@ -85,7 +80,6 @@ static int GetInputAdjust() {
       delta = MENU_Input_ScrollUpperBound;
     Menu_RotResetCurrent();
     */
-  }
   if (Key_Check(KEY_SINGLE, 3)) {
     return MENU_Input_Exit;
   }
@@ -125,7 +119,7 @@ int process_mode = 0;
 
 static void DisplayMode(uint8 line, uint8 begin, void *userp) {
   int *p = (int *)userp;
-  OLED_Text_WriteDigit_R(&oled_handle, line, begin + 2, H_CountDigits(*p), *p,
+  OLED_Text_WriteDigit_R(&oled_handle, line, begin + 2, H_CountDigits(*p) + 1, *p,
                          ' ');
 }
 static void ProcessModeInput(int input, void *userp) {
